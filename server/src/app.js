@@ -5,6 +5,7 @@ import express from "express";
 import { connectDb } from "./db.js";
 import { ensureSeeded } from "./ensureSeed.js";
 import authRouter from "./routes/auth.js";
+import assistantRouter from "./routes/assistant.js";
 import catalogRouter, { uploadsDir } from "./routes/catalog.js";
 import requestsRouter from "./routes/requests.js";
 
@@ -24,6 +25,7 @@ app.use(
 );
 app.use(express.json({ limit: "12mb" }));
 app.use(cookieParser());
+app.use("/api/assistant", assistantRouter);
 
 if (!process.env.VERCEL) {
   fs.mkdirSync(uploadsDir, { recursive: true });

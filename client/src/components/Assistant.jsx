@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { answerQuestion, openingMessage, starterQuestions } from "../assistant";
+import { api } from "../api";
+import { openingMessage, starterQuestions } from "../assistant";
 
 const SIZE_KEY = "borrowbox-assistant-size";
 const MIN_WIDTH = 280;
@@ -36,6 +37,8 @@ export default function Assistant() {
   const [draft, setDraft] = useState("");
   const [size, setSize] = useState(readSize);
   const [messages, setMessages] = useState([{ role: "bot", text: openingMessage }]);
+  const [busy, setBusy] = useState(false);
+  const asked = messages.some((message) => message.role === "user");
   const threadRef = useRef(null);
   const inputRef = useRef(null);
 
@@ -89,25 +92,40 @@ export default function Assistant() {
 
   useEffect(() => {
     const thread = threadRef.current;
-    if (thread) thread.scrollTop = thread.scrollHeight;
-  }, [messages, open]);
+    if (thread && asked) thread.scrollTop = thread.scrollHeight;
+  }, [messages, open, asked]);
 
-  function ask(text) {
+  async function ask(text) {
     const question = text.trim();
-    if (!question) return;
+    if (!question || busy) return;
+    const id = Date.now();
+    const history = messages.slice(1).map(({ role, text: line }) => ({ role, text: line }));
+    setBusy(true);
     setMessages((current) => [
       ...current,
       { role: "user", text: question },
-      { role: "bot", text: answerQuestion(question) },
+      { role: "bot", text: "Thinking…", id },
     ]);
     setDraft("");
-    inputRef.current?.focus();
+    try {
+      const data = await api("/api/assistant", { method: "POST", body: { question, history } });
+      setMessages((current) => current.map((message) => (message.id === id ? { role: "bot", text: data.answer } : message)));
+    } catch {
+      setMessages((current) =>
+        current.map((message) =>
+          message.id === id ? { role: "bot", text: "The assistant can't reach the server. Try again in a moment." } : message,
+        ),
+      );
+    } finally {
+      setBusy(false);
+      inputRef.current?.focus();
+    }
   }
 
   if (!open) {
     return (
       <button type="button" className="assistant-launcher" onClick={() => setOpen(true)}>
-        Ask rules
+        Ask assistant
       </button>
     );
   }
@@ -124,9 +142,9 @@ export default function Assistant() {
       <header className="assistant-head">
         <div>
           <strong>Borrowing assistant</strong>
-          <p>Rules already on BorrowBox. Nothing invented.</p>
+          <p>AI help with renting and listing on BorrowBox.</p>
         </div>
-        <button type="button" className="icon-btn" aria-label="Close assistant" onClick={() => setOpen(false)}>
+        <button type="button" className="assistant-close" aria-label="Close assistant" onClick={() => setOpen(false)}>
           ×
         </button>
       </header>
@@ -136,13 +154,15 @@ export default function Assistant() {
             {message.text}
           </p>
         ))}
-      </div>
-      <div className="assistant-prompts">
-        {starterQuestions.map((question) => (
-          <button key={question} type="button" className="chip" onClick={() => ask(question)}>
-            {question}
-          </button>
-        ))}
+        {!asked && (
+          <div className="assistant-prompts">
+            {starterQuestions.map((question) => (
+              <button key={question} type="button" className="assistant-suggest" onClick={() => ask(question)}>
+                {question}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       <form
         className="assistant-form"
@@ -154,11 +174,11 @@ export default function Assistant() {
         <input
           ref={inputRef}
           value={draft}
-          placeholder="Ask about deposit, dates, listing…"
+          placeholder="Ask anything about BorrowBox…"
           aria-label="Question"
           onChange={(event) => setDraft(event.target.value)}
         />
-        <button type="submit" className="btn btn-primary btn-sm" disabled={!draft.trim()}>
+        <button type="submit" className="assistant-send" disabled={!draft.trim() || busy}>
           Send
         </button>
       </form>
