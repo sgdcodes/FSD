@@ -64,12 +64,10 @@ export function StoreProvider({ children }) {
     return nextUser;
   }, []);
 
-  const requestResetCode = useCallback(async (body) => {
-    return api("/auth/forgot", { method: "POST", body });
-  }, []);
-
   const resetPassword = useCallback(async (body) => {
-    return api("/auth/reset", { method: "POST", body });
+    const nextUser = await api("/auth/reset", { method: "POST", body });
+    setUser(nextUser);
+    return nextUser;
   }, []);
 
   const logout = useCallback(async () => {
@@ -128,7 +126,6 @@ export function StoreProvider({ children }) {
       clubs,
       login,
       register,
-      requestResetCode,
       resetPassword,
       logout,
       items: catalogItems,
@@ -144,7 +141,7 @@ export function StoreProvider({ children }) {
       toast,
       showToast,
     };
-  }, [user, authReady, catalogReady, categories, clubs, catalogItems, login, register, requestResetCode, resetPassword, logout, addItem, updateItem, removeItem, requests, addRequest, setRequestStatus, addReview, toast, showToast]);
+  }, [user, authReady, catalogReady, categories, clubs, catalogItems, login, register, resetPassword, logout, addItem, updateItem, removeItem, requests, addRequest, setRequestStatus, addReview, toast, showToast]);
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

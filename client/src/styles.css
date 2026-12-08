@@ -1006,27 +1006,6 @@ input[type="date"] { color-scheme: dark; }
 
 .auth-card h1 { font-size: 1.6rem; letter-spacing: -0.02em; }
 
-.reset-note {
-  margin: 0;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: rgba(200, 2, 2, 0.08);
-  border: 1px solid rgba(200, 2, 2, 0.35);
-  font-size: 0.9rem;
-}
-
-.reset-note strong { letter-spacing: 0.14em; }
-
-.auth-links { display: flex; justify-content: space-between; gap: 12px; }
-
-button.text-link {
-  background: none;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
-  font: inherit;
-}
-
 /* Dashboard */
 
 .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 18px; overflow-x: auto; }

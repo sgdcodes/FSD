@@ -147,7 +147,7 @@ const topics = [
     id: "password",
     when: (question) => /\b(passwords?|forgot|reset|can't log|cannot log|locked out)\b/.test(question),
     reply: () =>
-      `The old password can't be looked up. It is stored as a hash. Use Forgot password and enter your college email. A 6-digit code is sent to that inbox and expires in 10 minutes. Enter the code and a new password of at least 6 characters. A USN is not enough to reset a password.`,
+      `The old password can't be looked up. It is stored as a hash. Use Forgot password, enter the same college email and USN you registered with, and choose a new password of at least 6 characters.`,
   },
   {
     id: "allowed",

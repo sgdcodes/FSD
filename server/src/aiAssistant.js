@@ -24,7 +24,7 @@ const PICKUP = ["Main Block", "Library", "Hostel A", "Hostel B", "Girls Hostel",
 const RULES = `
 BorrowBox is a campus-only rental site for BMS College of Engineering (BMSCE) students and clubs. Students list costly gear they rarely use, and other students borrow it for a few days.
 
-Accounts: sign up only with a college email ending in ${COLLEGE_DOMAIN}. USN looks like 1BM25CS001 (1BM, two-digit year, two-letter branch, three digits). Password at least 6 characters. Forgot password: enter only the college email. The server emails a 6-digit code that expires in 10 minutes. The student enters that code and a new password. A USN cannot reset a password.
+Accounts: sign up only with a college email ending in ${COLLEGE_DOMAIN}. USN looks like 1BM25CS001 (1BM, two-digit year, two-letter branch, three digits). Password at least 6 characters. Forgot password: enter the same college email and USN, then choose a new password.
 
 Listing: item must be worth ₹${MIN_ITEM_VALUE}–₹${MAX_ITEM_VALUE}. Needs 1–${MAX_PHOTOS} real photos (JPEG, PNG, or WebP, at least 400px each side), a specific title, a description of at least 20 characters, a category, a pickup point, and available dates. Owners can edit or delete their own listings from the item page or My Listings on the Dashboard.
 Allowed: ${allowedExamples.join("; ")}.
