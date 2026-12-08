@@ -219,7 +219,7 @@ function imageSize(buffer) {
   return null;
 }
 
-function listingError(body) {
+function listingError(body, { existingFrom = "", allowedImages = [] } = {}) {
   const title = String(body.title || "").trim();
   const description = String(body.description || "").trim();
   const price = wholeRupees(body.originalPrice);
@@ -228,9 +228,10 @@ function listingError(body) {
   const availableFrom = String(body.availableFrom || "");
   const availableTo = String(body.availableTo || "");
   const today = todayISO();
+  const kept = new Set(allowedImages.map(String));
 
   if (photos.length < 1 || photos.length > MAX_PHOTOS) return `Add 1 to ${MAX_PHOTOS} photos of the actual item.`;
-  if (photos.some((photo) => !photoFile(photo))) return "Each photo must be a clear JPG, PNG, or WEBP, at least 400px on each side and under 2 MB.";
+  if (photos.some((photo) => !photoFile(photo) && !kept.has(String(photo)))) return "Each photo must be a clear JPG, PNG, or WEBP, at least 400px on each side and under 2 MB.";
   if (title.length < 5 || title.length > 60) return "Give the item a specific name (brand + model works best).";
   if (BLOCKED_WORDS.test(title)) return "Personal-care, everyday, and consumable items can't be rented here.";
   if (!body.categoryId) return "Pick a category.";
@@ -243,7 +244,9 @@ function listingError(body) {
   if (!["New", "Good", "Fair"].includes(body.condition)) return "Pick a condition.";
   if (!LOCATIONS.includes(body.location)) return "Choose a campus pickup point.";
   if (description.length < 20 || description.length > 300) return "Describe condition and use in at least 20 characters.";
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(availableFrom) || availableFrom < today) return "The available-from date can't be in the past.";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(availableFrom) || (availableFrom < today && availableFrom !== existingFrom)) {
+    return "The available-from date can't be in the past.";
+  }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(availableTo) || availableTo <= availableFrom) return "End date must be after the start date.";
   return "";
 }
@@ -311,6 +314,110 @@ router.post("/items", requireUser, async (req, res) => {
     if (error?.code === 11000) return res.status(409).json({ message: "Could not save the listing. Try again." });
     throw error;
   }
+});
+
+router.patch("/items/:id", requireUser, async (req, res) => {
+  const item = await Item.findOne({ code: Number(req.params.id) });
+  if (!item) return res.status(404).json({ message: "Item not found." });
+  if (!item.owner || String(item.owner) !== String(req.user._id)) {
+    return res.status(403).json({ message: "You can only edit your own listing." });
+  }
+
+  const message = listingError(req.body, { existingFrom: day(item.availableFrom), allowedImages: item.images });
+  if (message) return res.status(400).json({ message });
+
+  const category = await Category.findOne({ slug: req.body.categoryId });
+  if (!category) return res.status(400).json({ message: "Pick a category." });
+
+  let club = null;
+  if (req.body.clubId) {
+    club = await Club.findOne({ code: Number(req.body.clubId) });
+    if (!club) return res.status(400).json({ message: "That club isn't on BorrowBox." });
+  }
+
+  const storedOnDisk = !process.env.VERCEL;
+  const kept = new Set(item.images.map(String));
+  const nextImages = [];
+  const written = [];
+  try {
+    if (storedOnDisk) fs.mkdirSync(uploadsDir, { recursive: true });
+    for (const [index, image] of req.body.images.entries()) {
+      const current = String(image);
+      if (kept.has(current)) {
+        nextImages.push(current);
+        continue;
+      }
+      const photo = photoFile(image);
+      if (!photo) {
+        written.forEach((name) => fs.rmSync(path.join(uploadsDir, name), { force: true }));
+        return res.status(400).json({ message: "Each photo must be a clear JPG, PNG, or WEBP, at least 400px on each side and under 2 MB." });
+      }
+      if (storedOnDisk) {
+        const name = `${item.code}-${Date.now()}-${index + 1}.${photo.ext}`;
+        fs.writeFileSync(path.join(uploadsDir, name), photo.buffer);
+        written.push(name);
+        nextImages.push(`/uploads/${name}`);
+      } else {
+        nextImages.push(current);
+      }
+    }
+  } catch (error) {
+    written.forEach((name) => fs.rmSync(path.join(uploadsDir, name), { force: true }));
+    throw error;
+  }
+
+  const price = wholeRupees(req.body.originalPrice);
+  const availableFrom = String(req.body.availableFrom);
+  item.title = String(req.body.title).trim();
+  item.description = String(req.body.description).trim();
+  item.category = category._id;
+  item.club = club?._id ?? null;
+  item.images = nextImages;
+  item.includes = (Array.isArray(req.body.includes) ? req.body.includes : [])
+    .map((entry) => String(entry).trim())
+    .filter(Boolean)
+    .slice(0, 8);
+  item.originalPrice = price;
+  item.pricePerDay = wholeRupees(req.body.pricePerDay);
+  item.deposit = depositFor(price);
+  item.condition = req.body.condition;
+  item.location = req.body.location;
+  item.available = availableFrom <= todayISO();
+  item.availableFrom = availableFrom;
+  item.availableTo = String(req.body.availableTo);
+  await item.save();
+
+  if (storedOnDisk) {
+    for (const image of kept) {
+      if (image.startsWith("/uploads/") && !nextImages.includes(image)) {
+        fs.rmSync(path.join(uploadsDir, path.basename(image)), { force: true });
+      }
+    }
+  }
+
+  await item.populate(["category", "club"]);
+  const [shaped] = await withReviews([item]);
+  res.json(shaped);
+});
+
+router.delete("/items/:id", requireUser, async (req, res) => {
+  const item = await Item.findOne({ code: Number(req.params.id) });
+  if (!item) return res.status(404).json({ message: "Item not found." });
+  if (!item.owner || String(item.owner) !== String(req.user._id)) {
+    return res.status(403).json({ message: "You can only delete your own listing." });
+  }
+
+  await Review.deleteMany({ item: item._id });
+  await Request.deleteMany({ item: item._id });
+  if (!process.env.VERCEL) {
+    for (const image of item.images) {
+      if (typeof image === "string" && image.startsWith("/uploads/")) {
+        fs.rmSync(path.join(uploadsDir, path.basename(image)), { force: true });
+      }
+    }
+  }
+  await item.deleteOne();
+  res.json({ id: item.code });
 });
 
 router.post("/items/:id/reviews", requireUser, async (req, res) => {

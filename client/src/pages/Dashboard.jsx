@@ -41,7 +41,7 @@ function RequestRow({ request, item, children }) {
 }
 
 export default function Dashboard() {
-  const { user, myItems, requests, getItem, setRequestStatus, showToast } = useStore();
+  const { user, myItems, requests, getItem, setRequestStatus, removeItem, showToast } = useStore();
   const [tab, setTab] = useState("listings");
 
   if (!user) return <Navigate to="/login" state={{ from: "/dashboard" }} replace />;
@@ -61,6 +61,16 @@ export default function Dashboard() {
     try {
       await setRequestStatus(id, status);
       showToast(messages[status] || "Request updated.", status === "REJECTED" || status === "DISPUTED" ? "error" : "ok");
+    } catch (error) {
+      showToast(error.message, "error");
+    }
+  }
+
+  async function removeListing(item) {
+    if (!window.confirm(`Delete “${item.title}”? This removes it from BorrowBox.`)) return;
+    try {
+      await removeItem(item.id);
+      showToast("Listing deleted.");
     } catch (error) {
       showToast(error.message, "error");
     }
@@ -96,7 +106,17 @@ export default function Dashboard() {
       {tab === "listings" &&
         (myItems.length ? (
           <div className="item-grid">
-            {myItems.map((item) => <ItemCard key={item.id} item={item} />)}
+            {myItems.map((item) => (
+              <div className="listing" key={item.id}>
+                <ItemCard item={item} />
+                <div className="listing-actions">
+                  <Link to={`/items/${item.id}/edit`} className="btn btn-ghost btn-sm">Edit listing</Link>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => removeListing(item)}>
+                    Delete listing
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
         ) : (
           <div className="empty card">

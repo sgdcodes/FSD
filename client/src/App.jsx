@@ -57,6 +57,7 @@ export default function App() {
               <Route path="/clubs" element={<Clubs />} />
               <Route path="/clubs/:id" element={<ClubDetail />} />
               <Route path="/list" element={<ListItem />} />
+              <Route path="/items/:id/edit" element={<ListItem />} />
               <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/login" element={<Auth mode="login" />} />
               <Route path="/register" element={<Auth mode="register" />} />

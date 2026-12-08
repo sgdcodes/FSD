@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   MAX_ITEM_VALUE,
   MAX_PHOTOS,
@@ -100,9 +100,12 @@ function validate(form, photos) {
 }
 
 export default function ListItem() {
-  const { user, authReady, categories, clubs, addItem, showToast } = useStore();
+  const { id } = useParams();
+  const editing = Boolean(id);
+  const { user, authReady, catalogReady, categories, clubs, addItem, updateItem, getItem, showToast } = useStore();
   const navigate = useNavigate();
   const fileInput = useRef(null);
+  const existing = editing ? getItem(id) : null;
   const [form, setForm] = useState(emptyForm);
   const [photos, setPhotos] = useState([]);
   const [photoError, setPhotoError] = useState("");
@@ -110,11 +113,32 @@ export default function ListItem() {
   const [dragging, setDragging] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [hydrated, setHydrated] = useState(!editing);
 
-  if (!authReady) {
+  useEffect(() => {
+    if (!editing || hydrated || !existing) return;
+    setForm({
+      title: existing.title,
+      categoryId: existing.categoryId || "",
+      clubId: existing.clubId ? String(existing.clubId) : "",
+      originalPrice: String(existing.originalPrice),
+      pricePerDay: String(existing.pricePerDay),
+      condition: existing.condition,
+      location: existing.location,
+      description: existing.description,
+      includes: (existing.includes || []).join(", "),
+      availableFrom: existing.availableFrom,
+      availableTo: existing.availableTo,
+      confirmed: true,
+    });
+    setPhotos(existing.images || []);
+    setHydrated(true);
+  }, [editing, hydrated, existing]);
+
+  if (!authReady || (editing && !catalogReady)) {
     return (
       <section className="container page empty-page">
-        <h1>List an item</h1>
+        <h1>{editing ? "Edit listing" : "List an item"}</h1>
         <p className="muted">Checking your account…</p>
       </section>
     );
@@ -123,9 +147,37 @@ export default function ListItem() {
   if (!user) {
     return (
       <section className="container page empty-page">
-        <h1>Log in to list an item</h1>
+        <h1>{editing ? "Log in to edit a listing" : "Log in to list an item"}</h1>
         <p className="muted">Listings are tied to your college account so borrowers know who they're meeting.</p>
-        <Link to="/login" state={{ from: "/list" }} className="btn btn-primary">Log in</Link>
+        <Link to="/login" state={{ from: editing ? `/items/${id}/edit` : "/list" }} className="btn btn-primary">Log in</Link>
+      </section>
+    );
+  }
+
+  if (editing && !existing) {
+    return (
+      <section className="container page empty-page">
+        <h1>Item not found</h1>
+        <p className="muted">That listing is not on BorrowBox anymore.</p>
+        <Link to="/dashboard" className="btn btn-primary">Back to dashboard</Link>
+      </section>
+    );
+  }
+
+  if (editing && existing.ownerId !== user.id) {
+    return (
+      <section className="container page empty-page">
+        <h1>You can only edit your own listing</h1>
+        <Link to={`/items/${existing.id}`} className="btn btn-primary">Back to item</Link>
+      </section>
+    );
+  }
+
+  if (editing && !hydrated) {
+    return (
+      <section className="container page empty-page">
+        <h1>Edit listing</h1>
+        <p className="muted">Loading the current details…</p>
       </section>
     );
   }
@@ -178,26 +230,27 @@ export default function ListItem() {
     event.preventDefault();
     setSubmitted(true);
     if (Object.keys(errors).length || publishing) {
-      if (Object.keys(errors).length) showToast("Fix the highlighted fields before publishing.", "error");
+      if (Object.keys(errors).length) showToast("Fix the highlighted fields before saving.", "error");
       return;
     }
     setPublishing(true);
+    const payload = {
+      title: form.title.trim(),
+      description: form.description.trim(),
+      categoryId: form.categoryId,
+      clubId: form.clubId ? Number(form.clubId) : null,
+      images: photos,
+      includes: form.includes.split(",").map((entry) => entry.trim()).filter(Boolean),
+      originalPrice: price,
+      pricePerDay: Number(form.pricePerDay),
+      condition: form.condition,
+      location: form.location,
+      availableFrom: form.availableFrom,
+      availableTo: form.availableTo,
+    };
     try {
-      const saved = await addItem({
-        title: form.title.trim(),
-        description: form.description.trim(),
-        categoryId: form.categoryId,
-        clubId: form.clubId ? Number(form.clubId) : null,
-        images: photos,
-        includes: form.includes.split(",").map((entry) => entry.trim()).filter(Boolean),
-        originalPrice: price,
-        pricePerDay: Number(form.pricePerDay),
-        condition: form.condition,
-        location: form.location,
-        availableFrom: form.availableFrom,
-        availableTo: form.availableTo,
-      });
-      showToast("Listing published.");
+      const saved = editing ? await updateItem(existing.id, payload) : await addItem(payload);
+      showToast(editing ? "Listing updated." : "Listing published.");
       navigate(`/items/${saved.id}`);
     } catch (error) {
       showToast(error.message, "error");
@@ -208,8 +261,9 @@ export default function ListItem() {
   return (
     <section className="container page">
       <div className="page-head">
-        <h1>List an item</h1>
+        <h1>{editing ? "Edit listing" : "List an item"}</h1>
         <p className="muted">
+          {editing ? `Update the details for ${existing.title}. ` : ""}
           Real photos, honest price. Items must cost {formatRupees(MIN_ITEM_VALUE)}–{formatRupees(MAX_ITEM_VALUE)} new and
           rent from {formatRupees(MIN_RENT)}/day.
         </p>
@@ -375,7 +429,7 @@ export default function ListItem() {
             )}
             <label className="field">
               <span>Available from</span>
-              <input type="date" min={today} value={form.availableFrom} onChange={(event) => update("availableFrom", event.target.value)} />
+              <input type="date" min={form.availableFrom < today ? form.availableFrom : today} value={form.availableFrom} onChange={(event) => update("availableFrom", event.target.value)} />
             </label>
             <label className="field">
               <span>Available until</span>
@@ -389,7 +443,7 @@ export default function ListItem() {
           </label>
           {show("confirmed") && <p className="form-error">{errors.confirmed}</p>}
           <button type="submit" className="btn btn-primary block" disabled={processing || publishing}>
-            {publishing ? "Publishing…" : "Publish listing"}
+            {publishing ? "Saving…" : editing ? "Save changes" : "Publish listing"}
           </button>
         </div>
       </form>

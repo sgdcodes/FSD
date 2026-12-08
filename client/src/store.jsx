@@ -85,6 +85,19 @@ export function StoreProvider({ children }) {
     return saved;
   }, []);
 
+  const updateItem = useCallback(async (itemId, item) => {
+    const saved = await api(`/api/items/${itemId}`, { method: "PATCH", body: item });
+    setCatalogItems((current) => current.map((entry) => (entry.id === saved.id ? saved : entry)));
+    return saved;
+  }, []);
+
+  const removeItem = useCallback(async (itemId) => {
+    const id = Number(itemId);
+    await api(`/api/items/${id}`, { method: "DELETE" });
+    setCatalogItems((current) => current.filter((item) => item.id !== id));
+    setRequests((current) => current.filter((request) => request.itemId !== id));
+  }, []);
+
   const addRequest = useCallback(async ({ itemId, startDate, endDate }) => {
     const saved = await api("/api/requests", { method: "POST", body: { itemId, startDate, endDate } });
     setRequests((current) => [saved, ...current.filter((request) => request.id !== saved.id)]);
@@ -119,6 +132,8 @@ export function StoreProvider({ children }) {
       myItems,
       getItem: (id) => catalogItems.find((item) => item.id === Number(id)),
       addItem,
+      updateItem,
+      removeItem,
       requests,
       addRequest,
       setRequestStatus,
@@ -126,7 +141,7 @@ export function StoreProvider({ children }) {
       toast,
       showToast,
     };
-  }, [user, authReady, catalogReady, categories, clubs, catalogItems, login, register, resetPassword, logout, addItem, requests, addRequest, setRequestStatus, addReview, toast, showToast]);
+  }, [user, authReady, catalogReady, categories, clubs, catalogItems, login, register, resetPassword, logout, addItem, updateItem, removeItem, requests, addRequest, setRequestStatus, addReview, toast, showToast]);
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

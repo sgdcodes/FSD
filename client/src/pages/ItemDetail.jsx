@@ -25,7 +25,7 @@ function rentalDays(start, end) {
 
 export default function ItemDetail() {
   const { id } = useParams();
-  const { items, getItem, user, requests, addRequest, addReview, showToast, catalogReady } = useStore();
+  const { items, getItem, user, requests, addRequest, addReview, removeItem, showToast, catalogReady } = useStore();
   const navigate = useNavigate();
   const location = useLocation();
   const item = getItem(id);
@@ -38,6 +38,7 @@ export default function ItemDetail() {
   const [comment, setComment] = useState("");
   const [reviewing, setReviewing] = useState(false);
   const [today] = useState(() => toISODate(new Date()));
+  const [removing, setRemoving] = useState(false);
 
   if (!catalogReady) {
     return (
@@ -193,6 +194,30 @@ export default function ItemDetail() {
             <button type="button" className="btn btn-primary block" disabled={!days || isOwner || sending} onClick={requestBorrow}>
               {isOwner ? "This is your listing" : sending ? "Sending…" : "Request to Borrow"}
             </button>
+            {isOwner && (
+              <Link to={`/items/${item.id}/edit`} className="btn btn-ghost block">Edit listing</Link>
+            )}
+            {isOwner && (
+              <button
+                type="button"
+                className="btn btn-ghost block"
+                disabled={removing}
+                onClick={async () => {
+                  if (!window.confirm(`Delete “${item.title}”? This removes it from BorrowBox.`)) return;
+                  setRemoving(true);
+                  try {
+                    await removeItem(item.id);
+                    showToast("Listing deleted.");
+                    navigate("/dashboard");
+                  } catch (error) {
+                    showToast(error.message, "error");
+                    setRemoving(false);
+                  }
+                }}
+              >
+                {removing ? "Deleting…" : "Delete listing"}
+              </button>
+            )}
             <p className="muted small">No online payment. Pay the owner directly (cash/UPI) at handover.</p>
             <button type="button" className="link-btn" onClick={() => setShowPolicy(true)}>View damage & deposit policy</button>
           </div>
